@@ -126,6 +126,7 @@ button { cursor: pointer; background: none; border: 0; }
 .grid .card { padding-bottom: 24px; }
 #probe { height: 0; overflow: hidden; }
 .empty { padding: 40px 0; text-align: center; color: var(--soft); }
+.empty b { font-size: 17px; color: var(--ink); }
 .empty button { color: var(--save); font-weight: 600; min-height: 44px; }
 #end { height: 1px; }
 
@@ -177,8 +178,6 @@ dialog::backdrop { background: rgba(10, 18, 38, .5); }
 .side .fine b { color: var(--ink); font-weight: 600; }
 #pick .seg { margin-top: 14px; }
 #pick .seg button { min-height: 42px; }
-.seen { margin-top: 14px; padding: 12px; border-radius: 10px; background: var(--surface); font-size: 14px; }
-.seen button { display: block; width: 100%; min-height: 44px; margin-top: 10px; border: 1px solid var(--soft); border-radius: 10px; font-weight: 600; }
 .also { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 22px; }
 .also button { min-height: 40px; margin-top: -4px; margin-bottom: 4px; font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
 .go .main { width: 100%; }
@@ -403,10 +402,10 @@ function mySizes(items, win) {
 
   // ── choosing ──
   function whoOk(p) { return !S.who || p.dep === S.who; }
-  // With no sizes picked, for this page or at all, the switch has no meaning.
-  // Otherwise it leaves out departments without any, but not a one-size mug
+  // The switch leaves out departments without any sizes chosen, but not a one-size
+  // mug. None chosen for this page, or at all: nothing, and the list says why
   function noSizes() { return S.who ? !M.has(S.who) : !M.any(); }
-  function sizeOk(p) { return !S.mine || noSizes() || (M.has(p.dep) ? !!(p.ms && p.ms.length) : p.dep === HOME && (!p.z || p.z.indexOf('One size') !== -1)); }
+  function sizeOk(p) { return !S.mine || (M.has(p.dep) ? !!(p.ms && p.ms.length) : p.dep === HOME && M.any() && (!p.z || p.z.indexOf('One size') !== -1)); }
   var viewOk = { sale: function (p) { return p.d > 0; }, outlet: function (p) { return p.out; }, cuts: function (p) { return p.cut; }, new: function (p) { return p.age <= 14; }, hidden: function (p) { return !!p.hid; }, all: function () { return true; } };
   function base(p) { return whoOk(p) && sizeOk(p); }
   // The outlet tab is the outlet already: there, retail or outlet as a whole says nothing
@@ -481,7 +480,7 @@ function mySizes(items, win) {
   function note() {
     var lines = (D.promoLines || []).filter(function (l) { return inOutlet() ? l.store === 'Outlet' : S.store !== 'retail' || l.store === 'Retail'; });
     var on = lines.filter(function (l) { return !l.ends || Date.parse(l.ends) > Date.now(); }), over = lines.filter(function (l) { return on.indexOf(l) === -1; });
-    // Runs are at most 12 hours apart, so a page this old means they stopped
+    // Runs are 16 hours apart at most, so a page this old means they stopped
     return (Date.now() - NOW > 26 * 36e5 ? '<strong>Not updated since ' + new Date(NOW).toLocaleString('en-US', { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + '. Prices and sizes may have changed.</strong>' : '') +
       on.map(function (l) { return '<p><b>' + l.store + '</b><span>' + l.text.replace(' items', '') + (l.ends ? ', <em>ends ' + endText(l.ends, Date.now()).split(' at ')[0] + '</em>' : '') + '</span></p>'; }).join('') +
       over.map(function (l) { return '<p><b>' + l.store + '</b><span>The ' + l.text.split(' off')[0] + ' off promo has ended</span></p>'; }).join('') +
@@ -499,9 +498,9 @@ function mySizes(items, win) {
     }).join('');
     var on = $('#tabs [aria-current]'); if (on) $('#tabs').scrollLeft = on.offsetLeft - 90;
     $('#who').innerHTML = WHO.map(function (w) { return '<button data-who="' + w[0] + '" aria-pressed="' + (S.who === w[0]) + '">' + w[1] + '</button>'; }).join('');
-    $('#mine').checked = S.mine && !noSizes();
+    $('#mine').checked = S.mine;
     // Under the count: the way to my sizes, and a sign when they aren't the usual ones
-    var own = M.hasUsual() && M.changed(), link = $('#tally button'); link.hidden = !S.mine && !noSizes(); link.className = own ? 'own' : ''; link.textContent = noSizes() ? 'Pick ' + (WHOSE[S.who] || 'my') + ' sizes' : own ? 'Sizes changed' : 'Edit my sizes';
+    var own = M.hasUsual() && M.changed(), link = $('#tally button'); link.hidden = S.mine === noSizes(); link.className = own ? 'own' : ''; link.textContent = noSizes() ? 'Pick ' + (WHOSE[S.who] || 'my') + ' sizes' : own ? 'Sizes changed' : 'Edit my sizes';
     if (document.activeElement !== $('#q')) $('#q').value = S.q;
   }
   function opts(list) { return '<div class="opts">' + list.join('') + '</div>'; }
@@ -528,8 +527,12 @@ function mySizes(items, win) {
     $('#note').innerHTML = note(); $('#note').hidden = !$('#note').innerHTML;
     $('#open-filters').innerHTML = 'Filter' + (on.length ? '<em>' + on.length + '</em>' : '');
     $('#sort').innerHTML = SORTS.map(function (s) { return '<option value="' + s[0] + '"' + (S.sort === s[0] ? ' selected' : '') + '>' + (S.view === 'cuts' && s[0] === 'new' ? 'Newest price cut' : s[1]) + '</option>'; }).join('');
-    $('#grid').innerHTML = current.length ? '' : '<p class="empty">Nothing matches.<br><button data-clear>Clear filters</button>' + (S.mine && !noSizes() ? '<br><button data-edit>Edit my sizes</button>' : '') + '</p>';
+    $('#grid').innerHTML = current.length ? '' : S.mine && noSizes() ? noneChosen() : '<p class="empty">Nothing matches.<br><button data-clear>Clear filters</button>' + (S.mine ? '<br><button data-edit>Edit my sizes</button>' : '') + '</p>';
     more();
+  }
+  function noneChosen() {
+    return '<p class="empty"><b>No ' + (S.who ? WHOSE[S.who] + ' ' : '') + 'sizes chosen</b><br><button data-edit>Pick ' + (WHOSE[S.who] || 'my') + ' sizes</button>' +
+      (M.any() ? '<br><button data-seen="' + elsewhere() + '">Show ' + (WHOSE[elsewhere()] || 'all') + ' items in my sizes</button>' : '') + '</p>';
   }
   // In blocks of full rows, each its own grid: lining up one long grid takes
   // longer with every card in it, and a block never touches the ones above
@@ -620,10 +623,12 @@ function mySizes(items, win) {
     return l.join('<br>') || 'None picked.';
   }
   // Closing the picker leads to the sizes just picked: women's sizes picked on the
-  // Men page would otherwise leave you there, with a switch that can't turn on
+  // Men page would otherwise leave you there, with an empty list
   function landing() {
     var was = JSON.parse(before), is = JSON.parse(M.state()), page = function (d) { return WHO.some(function (w) { return w[0] === d; }); };
     var l = Object.keys(touched).filter(function (d) { return M.has(d) && JSON.stringify(was[d]) !== JSON.stringify(is[d]); });
+    // Sizes cleared until none are left: the switch stays as it was
+    if (!l.length && noSizes()) return {};
     return go(!S.who || !l.length || l.indexOf(S.who) !== -1 ? S.who : l.length === 1 && page(l[0]) ? l[0] : '');
   }
   // A category that page doesn't have stays behind
@@ -632,15 +637,14 @@ function mySizes(items, win) {
   function elsewhere() { var l = M.deps.filter(function (d) { return M.has(d[0]); }); return l.length === 1 && l[0][0] !== 'Baby' ? l[0][0] : ''; }
   function openPick() { pickDep = S.who || pickDep; before = M.state(); touched = {}; sheet(false); drawPick(); $('#pick').showModal(); $('#pick').scrollTop = 0; }
   function drawPick() {
-    var g = M.of(pickDep), changed = M.state() !== before, who = M.deps.filter(function (d) { return d[0] === pickDep; })[0][1];
+    var g = M.of(pickDep), changed = M.state() !== before;
     var was = S, to = changed ? landing() : S; S = Object.assign({}, S, changed ? to : {});
     var n = changed ? group(items.filter(function (p) { return base(p) && viewOk[S.view](p) && storeOk(p, storeOn(S.view)) && moreOk(p) && catOk(p); }), 'off').length : 0; S = was;
     $('#pick').innerHTML = '<div class="d"><button class="x" data-close aria-label="Close">×</button><h2>My sizes</h2><p class="fine">Kept on this device only.' + (M.hasUsual() ? ' Emails keep my usual sizes.' : '') + '</p>' +
       '<div class="seg" role="group" aria-label="Department">' + M.deps.map(function (d) { return '<button data-dep="' + d[0] + '" aria-pressed="' + (d[0] === pickDep) + '">' + d[1] + '</button>'; }).join('') + '</div>' +
-      (!changed && S.who && pickDep === S.who && noSizes() && M.any() ? '<p class="seen">You haven’t picked ' + WHOSE[S.who] + ' sizes yet. Pick them below, or go to the sizes you have.<button data-seen="' + elsewhere() + '">Show ' + (WHOSE[elsewhere()] || 'all') + ' items in my sizes</button></p>' : '') +
       M.groups[pickDep].filter(function (x) { return M.offered(pickDep, x[0]).length; }).map(function (x) { return '<h3>' + x[1] + '</h3>' + opts(M.offered(pickDep, x[0]).map(function (v) { return '<button data-size="' + esc(v) + '" data-group="' + x[0] + '" aria-pressed="' + ((g[x[0]] || []).indexOf(v) !== -1) + '">' + esc(v) + '</button>'; })); }).join('') +
-      '<p class="fine">' + (M.has(pickDep) ? 'One-size items always count.' + ((g.waist || []).length && pickDep === 'Mens' && !(g.inseam || []).length ? ' No inseam picked, so any inseam counts.' : '') + (M.changedIn(pickDep) ? ' Not every size has a count like “2 left”.' : '') : 'None picked, so My sizes leaves these items out' + (pickDep === 'Baby' ? '.' : '. The ' + who + ' page still shows them all.')) + '</p>' +
-      '<div class="go"><div class="also">' + (M.has(pickDep) ? '<button data-none>Clear ' + WHOSE[pickDep] + ' sizes</button>' : '') + (M.hasUsual() && M.changed() ? '<button data-usual>Back to my usual sizes</button>' : '') + '</div><button class="main" data-close>' + (changed ? 'Show ' + plural(n, (to.who && to.who !== S.who ? WHOSE[to.who] + ' ' : '') + (S.each ? 'item' : 'style')) : 'Done') + '</button></div></div>';
+      '<p class="fine">' + (M.has(pickDep) ? 'One-size items always count.' + ((g.waist || []).length && pickDep === 'Mens' && !(g.inseam || []).length ? ' No inseam picked, so any inseam counts.' : '') + (M.changedIn(pickDep) ? ' Not every size has a count like “2 left”.' : '') : 'None picked, so My sizes leaves these items out.') + '</p>' +
+      '<div class="go"><div class="also">' + (M.has(pickDep) ? '<button data-none>Clear ' + WHOSE[pickDep] + ' sizes</button>' : '') + (M.hasUsual() && M.changed() ? '<button data-usual>Back to my usual sizes</button>' : '') + '</div><button class="main" data-close>' + (changed && 'mine' in to ? 'Show ' + plural(n, (to.who && to.who !== S.who ? WHOSE[to.who] + ' ' : '') + (S.each ? 'item' : 'style')) : 'Done') + '</button></div></div>';
   }
   function pickSize(k, v) { var g = JSON.parse(JSON.stringify(M.of(pickDep))); g[k] = flip(g[k] || [], v); M.set(pickDep, g); touched[pickDep] = 1; redrawPick('[data-group="' + k + '"][data-size="' + v + '"]'); }
   // Same place, same button after a tap
@@ -659,7 +663,7 @@ function mySizes(items, win) {
     if (a.dep) { pickDep = a.dep; drawPick(); $('#pick').scrollTop = 0; return $('#pick [data-dep="' + a.dep + '"]').focus({ preventScroll: true }); }
     if (a.group) return pickSize(a.group, a.size);
     if ('none' in a) { M.set(pickDep, {}); return redrawPick('.main'); } if ('usual' in a) { M.reset(); touched = {}; return redrawPick('.main'); }
-    if ('seen' in a) { t.closest('dialog').close(); return set(go(a.seen)); }
+    if ('seen' in a) return set(go(a.seen));
     if ('fits' in a) { $('#saved').hidden = true; return set({ mine: true, who: '' }); }
     if (a.view) return set({ view: a.view }, true);
     if ('who' in a) return set({ who: a.who });
@@ -670,8 +674,7 @@ function mySizes(items, win) {
     if (a.x) { var x = a.x.split(':'); return set(x[0] === 'q' ? { q: '' } : x[0] === 'store' ? { store: '' } : x[0] === 'off' ? { off: 0 } : x[0] === 'only' ? { only: flip(S.only, x[1]) } : { cats: flip(S.cats, x[1]) }); }
   });
   function flip(l, v) { return l.indexOf(v) === -1 ? l.concat(v) : l.filter(function (x) { return x !== v; }); }
-  // Nothing picked yet: picking comes first, and closing the picker turns the switch on
-  $('#mine').addEventListener('change', function () { if (noSizes()) { this.checked = false; openPick(); } else set({ mine: this.checked }); });
+  $('#mine').addEventListener('change', function () { set({ mine: this.checked }); });
   // However it is closed: new sizes were picked to be looked at, so the switch goes on
   $('#pick').addEventListener('close', function () { if (M.state() !== before) set(landing()); });
   $('#sort').addEventListener('change', function () { set({ sort: this.value }); });
