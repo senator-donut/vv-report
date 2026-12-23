@@ -8,12 +8,12 @@
 <title>VV Deals</title>
 <style>:root {
   --bg: #ffffff; --surface: #f2f5f9; --line: #dbe2ec; --ink: #14213d; --soft: #55637c;
-  --save: #b81e54; --few: #8f4300; --few-bg: #fdf0e1; --chip: #14213d; --chip-ink: #ffffff; --photo: #eef1f5;
+  --save: #b81e54; --few: #8f4300; --few-bg: #fdf0e1; --photo: #eef1f5;
   --pad: 16px;
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #0f1729; --surface: #1a2540; --line: #2d3a59; --ink: #eef2fa; --soft: #a3b1cb;
-    --save: #ff8fb4; --few: #ffc078; --few-bg: #3a2a17; --chip: #eef2fa; --chip-ink: #0f1729; --photo: #e6eaf0; }
+    --save: #ff8fb4; --few: #ffc078; --few-bg: #3a2a17; --photo: #e6eaf0; }
 }
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 html { -webkit-text-size-adjust: 100%; }
@@ -61,7 +61,12 @@ button { cursor: pointer; background: none; border: 0; }
 .pic { position: relative; display: block; aspect-ratio: 5 / 6; border-radius: 10px; overflow: hidden; background: var(--photo); }
 /* outlet photos are on white, retail ones on gray: blending gives both the same tile */
 .pic img { width: 100%; height: 100%; object-fit: cover; display: block; mix-blend-mode: multiply; }
-.chip { position: absolute; left: 8px; top: 8px; background: var(--chip); color: var(--chip-ink); font-size: 12px; font-weight: 650; line-height: 1; padding: 5px 8px; border-radius: 6px; }
+/* photos sit on a light tile in both themes, so the labels keep their colors */
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.pic .chips { position: absolute; left: 8px; top: 8px; right: 8px; margin: 0; }
+.chip.outlet { background: #0b655f; }
+.chip.retail { background: #8a3d00; }
+.chip { background: #14213d; color: #fff; font-size: 12px; font-weight: 650; line-height: 1; padding: 5px 8px; border-radius: 6px; }
 .price { display: flex; align-items: baseline; gap: 7px; margin-top: 8px; font-variant-numeric: tabular-nums; }
 .price b { font-size: 17px; font-weight: 750; }
 .price i { font-style: normal; font-weight: 700; font-size: 14px; color: var(--save); }
@@ -176,7 +181,9 @@ dialog::backdrop { background: rgba(10, 18, 38, .5); }
     p.out = (p.c || '').indexOf('vineyard-vines-outlet') === 0;
     p.k = (p.u.match(/\/([A-Z0-9]+)\.html/i) || [])[1];
     if (p.cls === 'ShirtsTops') p.cls = 'Shirts & Tops';   // VV uses both spellings
-    p.name = p.n.replace(/^OUTLET\s+/i, '');
+    p.name = p.n;
+    // OUTLET in the name: made for the outlet. Sold there without it: a retail piece.
+    p.from = !p.out ? '' : /\boutlet\b/i.test(p.n) ? 'Outlet' : 'Retail in outlet';
     p.age = p.fs ? (NOW - Date.parse(p.fs)) / DAY : 999;
     // The last real price change
     var h = p.hist, i;
@@ -201,7 +208,8 @@ dialog::backdrop { background: rgba(10, 18, 38, .5); }
   var WHO = [['', 'All'], ['Mens', 'Men'], ['Womens', 'Women'], ['Boys', 'Boys'], ['Girls', 'Girls']];
   var SORTS = [['off', 'Biggest saving'], ['price', 'Price: low to high'], ['high', 'Price: high to low'], ['few', 'Fewest left'], ['new', 'Newest']];
   var ONLY = { few: ['3 or fewer left', function (p) { return p.sm != null && p.sm <= D.lowAlert; }],
-    retail: ['Retail styles in the outlet', function (p) { return !!p.r; }] };
+    store: ['Regular retail only', function (p) { return !p.out; }],
+    retail: ['Retail pieces in the outlet', function (p) { return p.from === 'Retail in outlet'; }] };
   var S = { view: 'all', who: '', mine: false, q: '', cats: [], off: 0, only: [], sort: 'off', each: true };
   try { var saved = JSON.parse(localStorage.getItem('vv-prefs') || '{}'); if (saved.who != null) S.who = saved.who; ['mine', 'sort', 'each'].forEach(function (k) { if (saved[k] != null) S[k] = saved[k]; }); } catch (e) {}
   function readUrl() {
@@ -259,10 +267,11 @@ dialog::backdrop { background: rgba(10, 18, 38, .5); }
   }
   var INFO = '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M10 9.5v4M10 6.4v.1"/></svg>';
   function refText(p) { return p.ref ? money(p.ref) + ' ' + p.refKind : ''; }
+  function source(p) { return p.from ? '<span class="chip ' + (p.from === 'Outlet' ? 'outlet' : 'retail') + '">' + p.from + '</span>' : ''; }
   function chip(p) { return p.hid ? 'Hidden' : p.cut ? 'Price cut' : p.age <= 14 ? 'New' : ''; }
   function card(g) {
-    var p = g.p, c = S.view === 'hidden' && p.hid ? '' : S.view === 'cuts' && p.cut ? '' : S.view === 'new' ? '' : chip(p);
-    return '<div class="card"><a target="_blank" rel="noopener" href="' + esc(D.urlPrefix + p.u) + '"><span class="pic">' + photo(p, '(min-width:700px) 200px, 46vw', true) + (c ? '<span class="chip">' + c + '</span>' : '') + '</span>' +
+    var p = g.p, c = S.view === 'hidden' && p.hid ? '' : S.view === 'cuts' && p.cut ? '' : S.view === 'new' ? '' : chip(p), from = S.view === 'outlet' && p.from === 'Outlet' ? '' : source(p);
+    return '<div class="card"><a target="_blank" rel="noopener" href="' + esc(D.urlPrefix + p.u) + '"><span class="pic">' + photo(p, '(min-width:700px) 200px, 46vw', true) + (from || c ? '<span class="chips">' + from + (c ? '<span class="chip">' + c + '</span>' : '') + '</span>' : '') + '</span>' +
       '<span class="price"><b>' + money(p.s || p.o) + '</b>' + (p.off ? '<i>' + p.off + '% off</i>' : '') + '</span>' +
       (p.ref ? '<span class="ref">' + refText(p) + '</span>' : '') +
       '<span class="name">' + esc(p.name) + '</span><span class="col">' + esc(p.col) + '</span><span class="fit">' + fit(p) + '</span></a>' +
@@ -332,6 +341,7 @@ dialog::backdrop { background: rgba(10, 18, 38, .5); }
   }
   function facts(p) {
     var f = [];
+    if (p.from) f.push(p.from === 'Outlet' ? 'Sold in the outlet. OUTLET in the name usually means it was made for it.' : 'A regular retail piece, sold in the outlet.');
     if (p.hid) f.push('Missing from VV’s search and category pages, but you can still order it.');
     if (p.h === 'buy' && p.v != null) f.push('Selling quickly: ' + esc(p.hn) + '.');
     if (p.chg) f.push('Price went ' + (p.chg.to < p.chg.from ? 'down' : 'up') + ' from ' + money(p.chg.from) + ' to ' + money(p.chg.to) + ' on ' + day(p.chg.date) + '.');
@@ -342,7 +352,7 @@ dialog::backdrop { background: rgba(10, 18, 38, .5); }
   }
   function detail(u) {
     var p = items.filter(function (x) { return x.u === u; })[0], all = styles[p.k].slice().sort(function (a, b) { return sizeRank(a) - sizeRank(b) || by.off(a, b); });
-    $('#d').innerHTML = '<div class="d"><button class="x" data-close aria-label="Close">×</button><div class="d-top"><span class="pic">' + photo(p, '240px') + '</span><div><h2>' + esc(p.name) + '</h2><span class="col">' + esc(p.col) + (p.out ? ', outlet' : '') + '</span>' +
+    $('#d').innerHTML = '<div class="d"><button class="x" data-close aria-label="Close">×</button><div class="d-top"><span class="pic">' + photo(p, '240px') + '</span><div><h2>' + esc(p.name) + '</h2><span class="col">' + esc(p.col) + '</span>' + (p.from ? '<span class="chips">' + source(p) + '</span>' : '') +
       '<span class="price"><b>' + money(p.s || p.o) + '</b>' + (p.off ? '<i>' + p.off + '% off</i>' : '') + '</span>' + (p.ref ? '<span class="ref">' + refText(p) + '</span>' : '') + '<span class="fit">' + fit(p) + '</span></div></div>' +
       facts(p) + chart(p) + (all.length > 1 ? '<h3>All ' + all.length + ' colors</h3><div class="colors">' + all.map(function (c) {
         return '<button data-color="' + esc(c.u) + '" aria-pressed="' + (c === p) + '">' + (photo(c, '44px', true) || '<span></span>') + '<span><strong>' + esc(c.col) + (c.hid ? ' (hidden)' : '') + '</strong><span class="fit">' + fit(c) + '</span></span><span class="p">' + money(c.s || c.o) + (c.off ? '<i>' + c.off + '% off</i>' : '') + '</span></button>';
